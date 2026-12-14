@@ -61,6 +61,20 @@ jobs:
             -v "$RUNNER_TEMP/keys:/keys:ro" \
             "$CHECK_IMAGE" catalog verify "${key_args[@]}" "$OCI_REPOSITORY:latest"
 
+      - name: Install oras
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+        with:
+          version: 1.4.0
+
+      - name: Compare the OCI catalog with git
+        if: ${{ !cancelled() }}
+        run: |
+          oras pull -o "$RUNNER_TEMP/oci" "$OCI_REPOSITORY:latest"
+          if ! cmp -s index.json "$RUNNER_TEMP/oci/index.json"; then
+            echo "::error::$OCI_REPOSITORY:latest has serial $(jq -r .serial "$RUNNER_TEMP/oci/index.json"), main has serial $(jq -r .serial index.json)"
+            exit 1
+          fi
+
       - name: Resolve every release
         if: ${{ !cancelled() }}
         run: |
