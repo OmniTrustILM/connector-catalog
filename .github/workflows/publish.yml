@@ -134,14 +134,25 @@ jobs:
           git config user.name "${APP_SLUG}[bot]"
           git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
           git commit -s -q -m "Sign catalog serial $serial"
-          if ! git push origin HEAD:main; then
+          # When main moves meanwhile: a change to the catalog starts its own
+          # publish run, so this one stops; any other change is rebased over.
+          for _ in 1 2 3; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
             git fetch -q origin main
             if [ "$(git rev-parse origin/main)" = "$(git rev-parse HEAD~1)" ]; then
               exit 1
             fi
-            echo "::notice::main moved during this run; the next publish run signs and publishes the newer catalog (dispatch one if none is queued)."
-            echo "moved=true" >> "$GITHUB_OUTPUT"
-          fi
+            if ! git diff --quiet HEAD~1 origin/main -- index.json products publishers keys; then
+              echo "::notice::The catalog changed on main during this run; the publish run it started signs and publishes it."
+              echo "moved=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git rebase -q origin/main
+          done
+          echo "::error::main kept moving; dispatch this workflow again."
+          exit 1
 
       - name: Push the OCI artifact
         if: steps.commit.outputs.moved != 'true'
