@@ -81,7 +81,7 @@ jobs:
           fi
           # Each change is checked against the index before it, as its pull
           # request was, so several merges between two runs still pass.
-          git log --reverse --format=%H "$signed..HEAD" -- index.json |
+          git log --first-parent --reverse --format=%H "$signed..HEAD" -- index.json |
             while IFS= read -r commit; do
               dir="$RUNNER_TEMP/check/$commit"
               mkdir -p "$dir/tree" "$dir/base"
