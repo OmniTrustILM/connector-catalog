@@ -62,6 +62,7 @@ jobs:
             "$CHECK_IMAGE" catalog verify "${key_args[@]}" "$OCI_REPOSITORY:latest"
 
       - name: Install oras
+        if: ${{ !cancelled() }}
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
         with:
           version: 1.4.0
