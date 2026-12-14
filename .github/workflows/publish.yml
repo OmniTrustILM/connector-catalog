@@ -72,17 +72,15 @@ jobs:
           username: ${{ secrets.CONTAINER_REGISTRY_USERNAME }}
           password: ${{ secrets.CONTAINER_REGISTRY_PASSWORD }}
 
-      - name: Check releases against the previous index
-        if: github.event_name == 'push'
-        env:
-          BEFORE: ${{ github.event.before }}
+      - name: Check releases against the last signed index
         run: |
           mkdir -p "$RUNNER_TEMP/base"
-          if ! git cat-file -e "$BEFORE:index.json" 2>/dev/null; then
-            echo "No previous index: nothing to compare."
+          signed="$(git log -1 --format=%H -- index.json.sigstore.json)"
+          if [ -z "$signed" ]; then
+            echo "No signed index yet: nothing to compare."
             exit 0
           fi
-          git show "$BEFORE:index.json" > "$RUNNER_TEMP/base/index.json"
+          git show "$signed:index.json" > "$RUNNER_TEMP/base/index.json"
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "$PWD:/catalog:ro" -v "$RUNNER_TEMP/base:/base:ro" \
             "$CHECK_IMAGE" catalog index --check --base /base/index.json /catalog
@@ -91,15 +89,11 @@ jobs:
         env:
           CATALOG_COSIGN_PRIVATE_KEY: ${{ secrets.CATALOG_COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.CATALOG_COSIGN_PASSWORD }}
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
           RESIGN: ${{ inputs.resign }}
         run: |
           args=()
           if [ "$RESIGN" = true ]; then
             args+=(--all)
-          elif [ "$EVENT_NAME" = push ]; then
-            args+=(--since "$BEFORE")
           fi
           .github/scripts/sign-catalog.sh "${args[@]}" .
 
@@ -132,9 +126,17 @@ jobs:
           git config user.name "${APP_SLUG}[bot]"
           git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
           git commit -s -q -m "Sign catalog serial $serial"
-          git push origin HEAD:main
+          if ! git push origin HEAD:main; then
+            git fetch -q origin main
+            if [ "$(git rev-parse origin/main)" = "$(git rev-parse HEAD~1)" ]; then
+              exit 1
+            fi
+            echo "::notice::main moved during this run; the next publish run signs and publishes the newer catalog (dispatch one if none is queued)."
+            echo "moved=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Push the OCI artifact
+        if: steps.commit.outputs.moved != 'true'
         id: oci
         env:
           SERIAL: ${{ steps.commit.outputs.serial }}
@@ -153,6 +155,7 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Sign the OCI artifact
+        if: steps.commit.outputs.moved != 'true'
         env:
           CATALOG_COSIGN_PRIVATE_KEY: ${{ secrets.CATALOG_COSIGN_PRIVATE_KEY }}
           COSIGN_PASSWORD: ${{ secrets.CATALOG_COSIGN_PASSWORD }}
@@ -163,6 +166,7 @@ jobs:
             "$OCI_REPOSITORY@$DIGEST"
 
       - name: Verify the OCI artifact and tag it latest
+        if: steps.commit.outputs.moved != 'true'
         env:
           DIGEST: ${{ steps.oci.outputs.digest }}
         run: |
