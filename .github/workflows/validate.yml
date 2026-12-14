@@ -13,6 +13,21 @@ env:
   REGISTRY: hub.omnitrustregistry.com
 
 jobs:
+  # Runs without secrets: the pull request supplies the script.
+  test:
+    name: Test the signing script
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the signing script
+        run: .github/scripts/sign-catalog.test.sh
+
   validate:
     name: Validate
     runs-on: ubuntu-latest
@@ -51,9 +66,6 @@ jobs:
             status=1
           done <<< "$changes"
           exit "$status"
-
-      - name: Test the signing script
-        run: .github/scripts/sign-catalog.test.sh
 
       - name: Refuse consent changes with releases
         run: |
