@@ -1,0 +1,18 @@
+apiVersion: catalog.otilm.com/v1
+kind: Publisher
+publisher: omnitrust
+name: OmniTrustILM
+repositories:
+  - https://github.com/OmniTrustILM/acme-connector
+  - https://github.com/OmniTrustILM/digicert-connector
+  - https://github.com/OmniTrustILM/dlm-connector
+  - https://github.com/OmniTrustILM/mrtd-sod-formatting-connector
+keys:
+  - |
+    -----BEGIN PUBLIC KEY-----
+    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+88JOD/GJjU5OpDI9GbTEjgFqyI7
+    E9QEpTRLnHh33rkVyHKcMlTVL0FuWUKtiiDJkLdtU+xjtyP3ZIJ6tzu9jA==
+    -----END PUBLIC KEY-----
+support: official
+approvedBy: OmniTrustILM maintainers
+approved: "2026-12-14T00:00:00Z"

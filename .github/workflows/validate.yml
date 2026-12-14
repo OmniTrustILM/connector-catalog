@@ -1,0 +1,117 @@
+name: Validate
+
+# Checks a pull request against the catalog rules before a maintainer reviews it.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+env:
+  CHECK_IMAGE: hub.omnitrustregistry.com/ilm/connector-check:1.1.0
+  REGISTRY: hub.omnitrustregistry.com
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      BASE_REF: ${{ github.base_ref }}
+      # Empty on pull requests from forks: the registry is then read anonymously.
+      REGISTRY_USERNAME: ${{ secrets.CONTAINER_REGISTRY_USERNAME }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Log in to registry
+        if: ${{ env.REGISTRY_USERNAME != '' }}
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.CONTAINER_REGISTRY_USERNAME }}
+          password: ${{ secrets.CONTAINER_REGISTRY_PASSWORD }}
+
+      - name: Refuse signature bundles
+        run: |
+          bundles="$(git diff --name-only "origin/$BASE_REF...HEAD" -- '*.sigstore.json')"
+          if [ -n "$bundles" ]; then
+            echo "::error::Only the publish workflow writes signature bundles. Remove these changes:"
+            echo "$bundles"
+            exit 1
+          fi
+
+      - name: Refuse consent changes with releases
+        run: |
+          if [ -n "$(git diff --name-only "origin/$BASE_REF...HEAD" -- consent.yaml)" ] &&
+            [ -n "$(git diff --name-only "origin/$BASE_REF...HEAD" -- products)" ]; then
+            echo "::error::Change consent.yaml in a pull request of its own, before the releases that rely on it."
+            exit 1
+          fi
+
+      - name: Get the base index
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          if git cat-file -e "origin/$BASE_REF:index.json" 2>/dev/null; then
+            git show "origin/$BASE_REF:index.json" > "$RUNNER_TEMP/base/index.json"
+          else
+            echo "The base branch has no index.json: checking without --base."
+          fi
+
+      - name: Check index.json
+        run: |
+          base=()
+          if [ -f "$RUNNER_TEMP/base/index.json" ]; then base=(--base /base/index.json); fi
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD:/catalog:ro" -v "$RUNNER_TEMP/base:/base:ro" \
+            "$CHECK_IMAGE" catalog index --check "${base[@]}" /catalog
+
+      - name: Resolve new releases in the registry
+        run: |
+          base=()
+          if [ -f "$RUNNER_TEMP/base/index.json" ]; then base=(--base /base/index.json); fi
+          docker_config=()
+          if [ -f "$HOME/.docker/config.json" ]; then
+            docker_config=(-v "$HOME/.docker/config.json:/tmp/.docker/config.json:ro")
+          fi
+          docker run --rm --user "$(id -u):$(id -g)" "${docker_config[@]}" \
+            -v "$PWD:/catalog:ro" -v "$RUNNER_TEMP/base:/base:ro" \
+            "$CHECK_IMAGE" catalog resolve "${base[@]}" /catalog
+
+      # A manifest that claims a public source must name a repository and a
+      # commit that anyone can fetch without credentials.
+      - name: Check public sources
+        run: |
+          status=0
+          while IFS= read -r manifest; do
+            [ -n "$manifest" ] || continue
+            visibility="$(yq -r '.source.visibility' "$manifest")"
+            [ "$visibility" = public ] || continue
+            repository="$(yq -r '.source.repository' "$manifest")"
+            commit="$(yq -r '.source.commit' "$manifest")"
+            if [[ "$repository" != https://* || ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error file=$manifest::source.repository must be https and source.commit 40 hex digits."
+              status=1
+              continue
+            fi
+            if ! git -c credential.helper= ls-remote -q "$repository" >/dev/null; then
+              echo "::error file=$manifest::$repository cannot be read anonymously, but the manifest says it is public."
+              status=1
+              continue
+            fi
+            probe="$(mktemp -d)"
+            git init -q "$probe"
+            if ! git -C "$probe" -c credential.helper= fetch -q --depth=1 "$repository" "$commit"; then
+              echo "::error file=$manifest::Commit $commit cannot be fetched anonymously from $repository."
+              status=1
+            fi
+            rm -rf "$probe"
+          done < <(git diff --name-only --diff-filter=A "origin/$BASE_REF...HEAD" -- 'products/*/*/releases/*.yaml')
+          exit "$status"
+        env:
+          GIT_TERMINAL_PROMPT: "0"
