@@ -22,6 +22,8 @@ on:
 concurrency:
   group: catalog-publish
   cancel-in-progress: false
+  # A merge must not replace a pending dispatch with resign.
+  queue: max
 
 permissions: {}
 
@@ -73,6 +75,7 @@ jobs:
           password: ${{ secrets.CONTAINER_REGISTRY_PASSWORD }}
 
       - name: Check every index change since the last signed index
+        shell: bash
         run: |
           signed="$(git log -1 --format=%H -- index.json.sigstore.json)"
           if [ -z "$signed" ]; then
@@ -122,6 +125,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          RESIGN: ${{ inputs.resign }}
         run: |
           serial="$(jq -r .serial index.json)"
           echo "serial=$serial" >> "$GITHUB_OUTPUT"
@@ -145,6 +149,10 @@ jobs:
               exit 1
             fi
             if ! git diff --quiet HEAD~1 origin/main -- index.json products publishers keys; then
+              if [ "$RESIGN" = true ]; then
+                echo "::error::The catalog changed on main during this run; dispatch this workflow again with resign."
+                exit 1
+              fi
               echo "::notice::The catalog changed on main during this run; the publish run it started signs and publishes it."
               echo "moved=true" >> "$GITHUB_OUTPUT"
               exit 0
@@ -160,13 +168,15 @@ jobs:
         env:
           SERIAL: ${{ steps.commit.outputs.serial }}
         run: |
+          listed="$(jq -r -f .github/scripts/catalog-files.jq index.json)"
           files=()
           while IFS= read -r f; do
+            [ -n "$f" ] || continue
             files+=("$f" "$f.sigstore.json")
-          done < <(jq -r -f .github/scripts/catalog-files.jq index.json)
+          done <<< "$listed"
           files+=(index.json index.json.sigstore.json)
-          # A fixed creation time keeps the digest stable when the same files are pushed again.
-          created="$(git log -1 --format=%cI)"
+          # The time the index was last signed keeps the digest stable when the same files are pushed again.
+          created="$(git log -1 --format=%cI -- index.json.sigstore.json)"
           oras push --artifact-type application/vnd.otilm.catalog.v1 \
             --annotation "org.opencontainers.image.created=$created" \
             "$OCI_REPOSITORY:$SERIAL" "${files[@]}"
@@ -184,11 +194,13 @@ jobs:
             --use-signing-config=false --tlog-upload=false --yes \
             "$OCI_REPOSITORY@$DIGEST"
 
-      - name: Verify the OCI artifact and tag it latest
+      - name: Verify the OCI signature and catalog, then tag it latest
         if: steps.commit.outputs.moved != 'true'
         env:
           DIGEST: ${{ steps.oci.outputs.digest }}
         run: |
+          cosign verify --key "$RUNNER_TEMP/catalog.pub" --insecure-ignore-tlog=true \
+            "$OCI_REPOSITORY@$DIGEST" > /dev/null
           docker run --rm --user "$(id -u):$(id -g)" \
             -v "$HOME/.docker/config.json:/tmp/.docker/config.json:ro" \
             -v "$RUNNER_TEMP/catalog.pub:/keys/catalog.pub:ro" \

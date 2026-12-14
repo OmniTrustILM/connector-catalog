@@ -46,7 +46,7 @@ Keys are rotated by overlap, so a reader is never left without a key that verifi
 2. Add its public key and its `keys/keys.yaml` entry with `validFrom` by pull request; regenerate the index.
 3. Readers add the new public key to their trust anchors (a platform release ships it).
 4. An administrator replaces `CATALOG_COSIGN_PRIVATE_KEY` and `CATALOG_COSIGN_PASSWORD` in the `release` environment with the new key.
-5. Dispatch `publish.yml` with `resign: true`: every file and the index are signed again with the new key.
+5. Dispatch `publish.yml` with `resign: true`: every file and the index are signed again with the new key. Wait until that run succeeds; if it fails or is cancelled, dispatch it again.
 6. Set the old key's `validUntil` in `keys/keys.yaml` by pull request. Readers may then drop the old key.
 
 A reader that has only the old key cannot verify the catalog after step 5.
@@ -54,7 +54,8 @@ A reader that has only the old key cannot verify the catalog after step 5.
 ## Revocation
 
 1. If the revoked key is the one in the `release` environment, do steps 1 to 4 of a rotation first.
-2. Add a `revoked` entry to the key in `keys/keys.yaml` by pull request, and regenerate the index:
+2. Dispatch `publish.yml` with `resign: true` and wait until it succeeds, so that every file is signed with a current key. A file still signed only by the revoked key would fail verification as soon as the revocation is merged.
+3. Add a `revoked` entry to the key in `keys/keys.yaml` by pull request, and regenerate the index:
 
    ```yaml
      - id: catalog-2026
@@ -62,7 +63,6 @@ A reader that has only the old key cannot verify the catalog after step 5.
        revoked: { date: "2027-03-01T00:00:00Z", reason: The private key was exposed. }
    ```
 
-3. Dispatch `publish.yml` with `resign: true` to sign every file again with a current key.
 4. Tell readers to remove the key from their trust anchors.
 
 A file signed only by a revoked key fails `catalog verify`. But the revocation is carried by the index, and the holder of a compromised key can sign an index without it: only removing the key from the readers' trust anchors stops them.
