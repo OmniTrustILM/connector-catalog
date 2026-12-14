@@ -3,10 +3,7 @@ kind: Publisher
 publisher: omnitrust
 name: OmniTrustILM
 repositories:
-  - https://github.com/OmniTrustILM/acme-connector
-  - https://github.com/OmniTrustILM/digicert-connector
-  - https://github.com/OmniTrustILM/dlm-connector
-  - https://github.com/OmniTrustILM/mrtd-sod-formatting-connector
+  - https://github.com/OmniTrustILM/common-credential-provider
 keys:
   - |
     -----BEGIN PUBLIC KEY-----
