@@ -145,6 +145,10 @@ jobs:
               exit 0
             fi
             git fetch -q origin main
+            # The push landed although git reported an error.
+            if [ "$(git rev-parse origin/main)" = "$(git rev-parse HEAD)" ]; then
+              exit 0
+            fi
             if [ "$(git rev-parse origin/main)" = "$(git rev-parse HEAD~1)" ]; then
               exit 1
             fi

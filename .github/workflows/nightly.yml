@@ -43,6 +43,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           persist-credentials: false
 
       - name: Log in to registry
@@ -108,22 +109,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The index signature changes on every signing, so comparing it too
+          # catches a re-sign that was committed but never published.
           # A publish run may finish while this runs: on a difference, wait and
           # compare the current main with the current latest once more.
-          cp index.json "$RUNNER_TEMP/main-index.json"
+          files=(index.json index.json.sigstore.json)
+          mkdir -p "$RUNNER_TEMP/main"
+          cp "${files[@]}" "$RUNNER_TEMP/main/"
           for attempt in 1 2; do
             rm -rf "$RUNNER_TEMP/oci"
             oras pull -o "$RUNNER_TEMP/oci" "$OCI_REPOSITORY:latest"
-            if cmp -s "$RUNNER_TEMP/main-index.json" "$RUNNER_TEMP/oci/index.json"; then
+            same=true
+            for f in "${files[@]}"; do
+              cmp -s "$RUNNER_TEMP/main/$f" "$RUNNER_TEMP/oci/$f" || same=false
+            done
+            if [ "$same" = true ]; then
               exit 0
             fi
             if [ "$attempt" = 1 ]; then
               sleep 600
-              gh api -H "Accept: application/vnd.github.raw" \
-                "repos/$GITHUB_REPOSITORY/contents/index.json?ref=main" > "$RUNNER_TEMP/main-index.json"
+              for f in "${files[@]}"; do
+                gh api -H "Accept: application/vnd.github.raw" \
+                  "repos/$GITHUB_REPOSITORY/contents/$f?ref=main" > "$RUNNER_TEMP/main/$f"
+              done
             fi
           done
-          echo "::error::$OCI_REPOSITORY:latest has serial $(jq -r .serial "$RUNNER_TEMP/oci/index.json"), main has serial $(jq -r .serial "$RUNNER_TEMP/main-index.json")"
+          echo "::error::$OCI_REPOSITORY:latest (serial $(jq -r .serial "$RUNNER_TEMP/oci/index.json")) differs from main (serial $(jq -r .serial "$RUNNER_TEMP/main/index.json")) in its index or index signature."
           exit 1
 
       - name: Resolve every release

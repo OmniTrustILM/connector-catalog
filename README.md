@@ -10,7 +10,13 @@ The format, the layout and the `connector-check catalog` commands are described 
 - A connector from anywhere else is submitted by pull request, as the catalog documentation describes under "From anywhere else". A first submission also proposes its publisher record.
 - A release from a repository that is not public is listed here only when `consent.yaml` names that repository.
 
-Code owners review and merge every pull request. Never edit `index.json` by hand: run `connector-check catalog index .` and commit the result. Never add or change a `*.sigstore.json` file: only the publish workflow writes them.
+Code owners review and merge every pull request. Never edit `index.json` by hand: regenerate it against the index of `main`, so the serial counts from there however often you regenerate, and commit the result:
+
+```sh
+git show origin/main:index.json > /tmp/base-index.json
+connector-check catalog index --base /tmp/base-index.json .
+```
+ Never add or change a `*.sigstore.json` file: only the publish workflow writes them.
 
 ## Workflows
 

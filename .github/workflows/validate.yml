@@ -71,6 +71,10 @@ jobs:
             git show "origin/$BASE_REF:index.json" > "$RUNNER_TEMP/base/index.json"
           else
             echo "The base branch has no index.json: checking without --base."
+            if [ "$(jq -r .serial index.json)" != 1 ]; then
+              echo "::error file=index.json::The first index.json has serial 1."
+              exit 1
+            fi
           fi
 
       - name: Check index.json

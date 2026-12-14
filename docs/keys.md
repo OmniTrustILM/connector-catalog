@@ -34,7 +34,7 @@ cosign asks for a password and writes `catalog-2027.key` (the encrypted private 
       validFrom: "2027-01-01T00:00:00Z"
   ```
 
-  Then run `connector-check catalog index .` so `index.json` lists the key.
+  Then regenerate `index.json` as the README describes, so it lists the key.
 
 Readers get the public key from a trusted channel, never from the catalog they are about to verify: this repository at a reviewed commit, or the platform release that ships it. They pass it to `catalog verify --key`.
 
@@ -45,7 +45,7 @@ Keys are rotated by overlap, so a reader is never left without a key that verifi
 1. Generate the new key pair.
 2. Add its public key and its `keys/keys.yaml` entry with `validFrom` by pull request; regenerate the index.
 3. Readers add the new public key to their trust anchors (a platform release ships it).
-4. An administrator replaces `CATALOG_COSIGN_PRIVATE_KEY` and `CATALOG_COSIGN_PASSWORD` in the `release` environment with the new key.
+4. Once the new key's `validFrom` has passed, an administrator replaces `CATALOG_COSIGN_PRIVATE_KEY` and `CATALOG_COSIGN_PASSWORD` in the `release` environment with the new key.
 5. Dispatch `publish.yml` with `resign: true`: every file and the index are signed again with the new key. Wait until that run succeeds; if it fails or is cancelled, dispatch it again.
 6. Set the old key's `validUntil` in `keys/keys.yaml` by pull request. Readers may then drop the old key.
 
