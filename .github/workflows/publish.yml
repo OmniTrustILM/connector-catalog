@@ -72,18 +72,26 @@ jobs:
           username: ${{ secrets.CONTAINER_REGISTRY_USERNAME }}
           password: ${{ secrets.CONTAINER_REGISTRY_PASSWORD }}
 
-      - name: Check releases against the last signed index
+      - name: Check every index change since the last signed index
         run: |
-          mkdir -p "$RUNNER_TEMP/base"
           signed="$(git log -1 --format=%H -- index.json.sigstore.json)"
           if [ -z "$signed" ]; then
             echo "No signed index yet: nothing to compare."
             exit 0
           fi
-          git show "$signed:index.json" > "$RUNNER_TEMP/base/index.json"
-          docker run --rm --user "$(id -u):$(id -g)" \
-            -v "$PWD:/catalog:ro" -v "$RUNNER_TEMP/base:/base:ro" \
-            "$CHECK_IMAGE" catalog index --check --base /base/index.json /catalog
+          # Each change is checked against the index before it, as its pull
+          # request was, so several merges between two runs still pass.
+          git log --reverse --format=%H "$signed..HEAD" -- index.json |
+            while IFS= read -r commit; do
+              dir="$RUNNER_TEMP/check/$commit"
+              mkdir -p "$dir/tree" "$dir/base"
+              git archive "$commit" | tar -x -C "$dir/tree"
+              git show "$commit^:index.json" > "$dir/base/index.json"
+              echo "Checking index.json of $commit"
+              docker run --rm --user "$(id -u):$(id -g)" \
+                -v "$dir/tree:/catalog:ro" -v "$dir/base:/base:ro" \
+                "$CHECK_IMAGE" catalog index --check --base /base/index.json /catalog
+            done
 
       - name: Sign catalog files
         env:
