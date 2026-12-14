@@ -165,8 +165,9 @@ jobs:
         run: |
           title="Nightly catalog check failed"
           body="The nightly catalog check failed: $RUN_URL"
-          number="$(gh issue list --state open --limit 200 --json number,title \
-            --jq "map(select(.title == \"$title\")) | .[0].number // empty")"
+          numbers="$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" \
+            --jq ".[] | select(.pull_request == null and .title == \"$title\") | .number")"
+          number="${numbers%%$'\n'*}"
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "$body"
           else
