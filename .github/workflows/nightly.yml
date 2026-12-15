@@ -67,8 +67,11 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
-          yq -r '.keys[] | select(.revoked == null) | .id' keys/keys.yaml |
-            while IFS= read -r id; do
+          now="$(date -u +%s)"
+          yq -r '.keys[] | select(.revoked == null) | [.id, .validFrom, .validUntil // ""] | @tsv' keys/keys.yaml |
+            while IFS=$'\t' read -r id from until; do
+              if [ "$(date -u -d "$from" +%s)" -gt "$now" ]; then continue; fi
+              if [ -n "$until" ] && [ "$(date -u -d "$until" +%s)" -le "$now" ]; then continue; fi
               cp "keys/$id.pub" "$RUNNER_TEMP/keys/$id.pub"
             done
           ls "$RUNNER_TEMP/keys"
