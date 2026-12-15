@@ -1,0 +1,178 @@
+name: Nightly
+
+# Checks every night that the catalog still verifies, in git and as the
+# published OCI artifact, and that every listed artifact still resolves.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  CHECK_IMAGE: hub.omnitrustregistry.com/ilm/connector-check:1.1.0
+  OCI_REPOSITORY: hub.omnitrustregistry.com/ilm/connector-catalog
+  REGISTRY: hub.omnitrustregistry.com
+
+jobs:
+  check:
+    name: Verify and resolve
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      # A checkout taken between a catalog merge and its bundle commit fails verification.
+      - name: Wait for publish runs to finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for _ in $(seq 30); do
+            pending="$(gh run list --workflow publish.yml --limit 20 --json status \
+              --jq 'map(select(.status != "completed")) | length')"
+            if [ "$pending" = 0 ]; then
+              exit 0
+            fi
+            echo "Waiting for $pending publish run(s) to finish."
+            sleep 60
+          done
+          echo "::warning::Publish runs are still running; checking anyway."
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Log in to registry
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.CONTAINER_REGISTRY_USERNAME }}
+          password: ${{ secrets.CONTAINER_REGISTRY_PASSWORD }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+
+      - name: Install oras
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+        with:
+          version: 1.4.0
+
+      - name: Collect the catalog keys
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          now="$(date -u +%s)"
+          yq -r '.keys[] | select(.revoked == null) | [.id, .validFrom, .validUntil // ""] | @tsv' keys/keys.yaml |
+            while IFS=$'\t' read -r id from until; do
+              if [ "$(date -u -d "$from" +%s)" -gt "$now" ]; then continue; fi
+              if [ -n "$until" ] && [ "$(date -u -d "$until" +%s)" -le "$now" ]; then continue; fi
+              cp "keys/$id.pub" "$RUNNER_TEMP/keys/$id.pub"
+            done
+          ls "$RUNNER_TEMP/keys"
+
+      - name: Verify the git catalog
+        run: |
+          key_args=()
+          for k in "$RUNNER_TEMP"/keys/*.pub; do key_args+=(--key "/keys/$(basename "$k")"); done
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD:/catalog:ro" -v "$RUNNER_TEMP/keys:/keys:ro" \
+            "$CHECK_IMAGE" catalog verify "${key_args[@]}" /catalog
+
+      - name: Verify the OCI signature and catalog
+        if: ${{ !cancelled() }}
+        run: |
+          digest="$(oras resolve "$OCI_REPOSITORY:latest")"
+          echo "$OCI_REPOSITORY:latest is $digest"
+          signed=false
+          for k in "$RUNNER_TEMP"/keys/*.pub; do
+            if cosign verify --key "$k" --insecure-ignore-tlog=true "$OCI_REPOSITORY@$digest" > /dev/null; then
+              signed=true
+              break
+            fi
+          done
+          if [ "$signed" != true ]; then
+            echo "::error::$OCI_REPOSITORY@$digest has no signature from a current catalog key."
+            exit 1
+          fi
+          key_args=()
+          for k in "$RUNNER_TEMP"/keys/*.pub; do key_args+=(--key "/keys/$(basename "$k")"); done
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$HOME/.docker/config.json:/tmp/.docker/config.json:ro" \
+            -v "$RUNNER_TEMP/keys:/keys:ro" \
+            "$CHECK_IMAGE" catalog verify "${key_args[@]}" "$OCI_REPOSITORY@$digest"
+
+      - name: Compare the OCI catalog with git
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The index signature changes on every signing, so comparing it too
+          # catches a re-sign that was committed but never published.
+          # A publish run may finish while this runs: on a difference, wait and
+          # compare the current main with the current latest once more.
+          files=(index.json index.json.sigstore.json)
+          mkdir -p "$RUNNER_TEMP/main"
+          cp "${files[@]}" "$RUNNER_TEMP/main/"
+          for attempt in 1 2; do
+            rm -rf "$RUNNER_TEMP/oci"
+            oras pull -o "$RUNNER_TEMP/oci" "$OCI_REPOSITORY:latest"
+            same=true
+            for f in "${files[@]}"; do
+              cmp -s "$RUNNER_TEMP/main/$f" "$RUNNER_TEMP/oci/$f" || same=false
+            done
+            if [ "$same" = true ]; then
+              exit 0
+            fi
+            if [ "$attempt" = 1 ]; then
+              sleep 600
+              for f in "${files[@]}"; do
+                gh api -H "Accept: application/vnd.github.raw" \
+                  "repos/$GITHUB_REPOSITORY/contents/$f?ref=main" > "$RUNNER_TEMP/main/$f"
+              done
+            fi
+          done
+          echo "::error::$OCI_REPOSITORY:latest (serial $(jq -r .serial "$RUNNER_TEMP/oci/index.json")) differs from main (serial $(jq -r .serial "$RUNNER_TEMP/main/index.json")) in its index or index signature."
+          exit 1
+
+      - name: Resolve every release
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$HOME/.docker/config.json:/tmp/.docker/config.json:ro" \
+            -v "$PWD:/catalog:ro" \
+            "$CHECK_IMAGE" catalog resolve /catalog
+
+  report:
+    name: Report failure
+    needs: check
+    if: ${{ failure() }}
+    # Runs one at a time so two failed runs do not both open an issue.
+    concurrency:
+      group: nightly-report
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly catalog check failed"
+          body="The nightly catalog check failed: $RUN_URL"
+          numbers="$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" \
+            --jq ".[] | select(.pull_request == null and .title == \"$title\") | .number")"
+          number="${numbers%%$'\n'*}"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
