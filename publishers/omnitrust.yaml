@@ -4,6 +4,7 @@ publisher: omnitrust
 name: OmniTrustILM
 repositories:
   - https://github.com/OmniTrustILM/common-credential-provider
+  - https://github.com/OmniTrustILM/ip-discovery-provider
 keys:
   - |
     -----BEGIN PUBLIC KEY-----
