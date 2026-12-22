@@ -3,7 +3,7 @@
   "kind": "CatalogIndex",
   "catalog": "connector-catalog",
   "visibility": "public",
-  "serial": 2,
+  "serial": 3,
   "keys": [
     {
       "id": "catalog-2026",
@@ -17,6 +17,22 @@
       "publisher": "omnitrust",
       "path": "publishers/omnitrust.yaml",
       "sha256": "e68565701635836e43462de1ac1c9587acac657a800fc1dd8da140989294496b"
+    }
+  ],
+  "products": [
+    {
+      "publisher": "omnitrust",
+      "id": "network-discovery-provider",
+      "name": "Network Discovery Provider",
+      "support": "official",
+      "lifecycle": "active",
+      "releases": [
+        {
+          "version": "1.8.0",
+          "path": "products/omnitrust/network-discovery-provider/releases/1.8.0.yaml",
+          "sha256": "5f1f0dd419ee3ca003d37a0a5d4ea005798ee186a8fddae25df4c9f95680fbaf"
+        }
+      ]
     }
   ]
 }
