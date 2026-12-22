@@ -3,7 +3,7 @@
   "kind": "CatalogIndex",
   "catalog": "connector-catalog",
   "visibility": "public",
-  "serial": 2,
+  "serial": 3,
   "keys": [
     {
       "id": "catalog-2026",
@@ -17,6 +17,22 @@
       "publisher": "omnitrust",
       "path": "publishers/omnitrust.yaml",
       "sha256": "e68565701635836e43462de1ac1c9587acac657a800fc1dd8da140989294496b"
+    }
+  ],
+  "products": [
+    {
+      "publisher": "omnitrust",
+      "id": "common-credential-provider",
+      "name": "Common Credential Provider",
+      "support": "official",
+      "lifecycle": "active",
+      "releases": [
+        {
+          "version": "1.5.0",
+          "path": "products/omnitrust/common-credential-provider/releases/1.5.0.yaml",
+          "sha256": "47a9e4140d17841d9dadcf6fb7b4c2c7c45a2608506928d372a46314f5d4f09e"
+        }
+      ]
     }
   ]
 }
