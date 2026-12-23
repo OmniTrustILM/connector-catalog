@@ -3,7 +3,7 @@
   "kind": "CatalogIndex",
   "catalog": "connector-catalog",
   "visibility": "public",
-  "serial": 2,
+  "serial": 3,
   "keys": [
     {
       "id": "catalog-2026",
@@ -16,7 +16,23 @@
     {
       "publisher": "omnitrust",
       "path": "publishers/omnitrust.yaml",
-      "sha256": "e68565701635836e43462de1ac1c9587acac657a800fc1dd8da140989294496b"
+      "sha256": "f2d1c42454cac745d739b1dcacd656a06a96a6b40fda97571233109ab14b77d8"
+    }
+  ],
+  "products": [
+    {
+      "publisher": "omnitrust",
+      "id": "ejbca-ng-connector",
+      "name": "EJBCA Connector",
+      "support": "official",
+      "lifecycle": "preview",
+      "releases": [
+        {
+          "version": "2.0.0",
+          "path": "products/omnitrust/ejbca-ng-connector/releases/2.0.0.yaml",
+          "sha256": "a3a45eb9fbabf031d6098f72d6e0f04e51a8c42e6288a1999c0ac1d351a6edd1"
+        }
+      ]
     }
   ]
 }
