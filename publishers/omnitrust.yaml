@@ -5,10 +5,13 @@ name: OmniTrustILM
 repositories:
   - https://github.com/OmniTrustILM/common-credential-provider
   - https://github.com/OmniTrustILM/cryptosense-discovery-provider
+  - https://github.com/OmniTrustILM/ct-logs-discovery-provider
   - https://github.com/OmniTrustILM/ejbca-ng-connector
   - https://github.com/OmniTrustILM/email-notification-provider
+  - https://github.com/OmniTrustILM/hashicorp-vault-connector
   - https://github.com/OmniTrustILM/ip-discovery-provider
   - https://github.com/OmniTrustILM/keystore-entity-provider
+  - https://github.com/OmniTrustILM/pyadcs-connector
   - https://github.com/OmniTrustILM/software-cryptography-provider
   - https://github.com/OmniTrustILM/webhook-notification-provider
   - https://github.com/OmniTrustILM/x509-compliance-provider
