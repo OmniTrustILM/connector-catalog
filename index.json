@@ -3,7 +3,7 @@
   "kind": "CatalogIndex",
   "catalog": "connector-catalog",
   "visibility": "public",
-  "serial": 4,
+  "serial": 5,
   "keys": [
     {
       "id": "catalog-2026",
@@ -16,7 +16,7 @@
     {
       "publisher": "omnitrust",
       "path": "publishers/omnitrust.yaml",
-      "sha256": "ea671eee4444db65d08386e2b25e45bc8ee2e5abb9b1d4d2a64703b74fe4c3a4"
+      "sha256": "833b7f34041ebc1cac9e58ed2f5f5b2c7cab3e77bc379258da436af926dd99ba"
     }
   ],
   "products": [
