@@ -28,7 +28,7 @@ concurrency:
 permissions: {}
 
 env:
-  CHECK_IMAGE: hub.omnitrustregistry.com/ilm/connector-check:1.1.0
+  CHECK_IMAGE: hub.omnitrustregistry.com/ilm/connector-check:1.2.1
   OCI_REPOSITORY: hub.omnitrustregistry.com/ilm/connector-catalog
   REGISTRY: hub.omnitrustregistry.com
 
