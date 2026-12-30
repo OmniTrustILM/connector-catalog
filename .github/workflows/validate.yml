@@ -1,9 +1,12 @@
 name: Validate
 
 # Checks a pull request against the catalog rules before a maintainer reviews it.
+# On main, only the test of the signing script runs.
 
 on:
   pull_request:
+    branches: [main]
+  push:
     branches: [main]
 
 permissions: {}
@@ -28,8 +31,19 @@ jobs:
       - name: Test the signing script
         run: .github/scripts/sign-catalog.test.sh
 
+      # The shared workflow needs a file from this run. Shell scripts have
+      # no coverage report, so the file only names the commit.
+      - name: Name the analysed commit
+        run: git rev-parse HEAD > analysed-commit.txt
+
+      - name: Hand over the analysis inputs
+        uses: OmniTrustILM/.github/.github/actions/sonar-inputs@main
+        with:
+          paths: analysed-commit.txt
+
   validate:
     name: Validate
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
